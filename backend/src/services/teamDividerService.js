@@ -6,6 +6,27 @@ function preschoolGradeIndex(grade) {
   return preschoolGrades.findIndex(name => String(grade).includes(name));
 }
 
+function getTeamGrade(value) {
+  const grade = value ? String(value).trim() : '未分類';
+  if (preschoolGradeIndex(grade) !== -1 || grade === '') {
+    return '學齡前';
+  }
+
+  if (/^[1-6]$/.test(grade)) {
+    return '一二三四五六'[Number(grade) - 1] + '年級';
+  }
+
+  if (!grade.includes('年級') && !grade.includes('國') && grade !== '學齡前' && grade !== '未分類') {
+    return grade + '年級';
+  }
+
+  return grade;
+}
+
+function isCancelledRegistration(student) {
+  return String(student.報名序號 || '').includes('取消');
+}
+
 /**
  * 設定工作表樣式
  */
@@ -120,22 +141,7 @@ function processTeamData(rawData) {
       console.log('兒童姓名值:', item['兒童姓名']);
     }
     
-    // 取得年級
-    let grade = item['年級'] ? String(item['年級']).trim() : '未分類';
-    
-    // 將學齡前統一分組
-    if (preschoolGradeIndex(grade) !== -1 || grade === '') {
-      grade = '學齡前';
-    }
-    
-    // 標準化年級名稱
-    if (grade.match(/^[一二三四五六1-6]$/)) {
-      const gradeMap = { '一': '一年級', '二': '二年級', '三': '三年級', '四': '四年級', '五': '五年級', '六': '六年級',
-                        '1': '一年級', '2': '二年級', '3': '三年級', '4': '四年級', '5': '五年級', '6': '六年級' };
-      grade = gradeMap[grade] || grade + '年級';
-    } else if (!grade.includes('年級') && !grade.includes('國') && grade !== '學齡前' && grade !== '未分類') {
-      grade = grade + '年級';
-    }
+    const grade = getTeamGrade(item.年級);
 
     // 初始化該年級的陣列
     if (!gradeGroups[grade]) {
@@ -483,10 +489,7 @@ function processTeamExcelFile(filePath, options = {}) {
   let filteredData = cleanedData;
   
   if (hideCancelled) {
-    filteredData = filteredData.filter(item => {
-      const regNum = item['報名序號'] || '';
-      return !String(regNum).includes('取消');
-    });
+    filteredData = filteredData.filter(item => !isCancelledRegistration(item));
   }
 
   if (hideNoNumber) {
@@ -508,7 +511,7 @@ function processTeamExcelFile(filePath, options = {}) {
   XLSX.utils.book_append_sheet(newWorkbook, summarySheet, '總表');
 
   // 建立統計分頁
-  const { sheet: statsSheet, data: statsData } = createStatsSheet(allStudents, gradeSheets);
+  const { sheet: statsSheet, data: statsData } = createStatsSheet(allStudents, gradeSheets, cleanedData);
   applySheetStyles(statsSheet, statsData);
   XLSX.utils.book_append_sheet(newWorkbook, statsSheet, '統計');
 
@@ -534,9 +537,16 @@ function processTeamExcelFile(filePath, options = {}) {
 /**
  * 建立統計分頁
  */
-function createStatsSheet(allStudents, gradeSheets) {
+function createStatsSheet(allStudents, gradeSheets, registrations) {
   // 統計各年級的資料
   const stats = [];
+  const cancelledByGrade = new Map();
+
+  for (const student of registrations) {
+    if (!isCancelledRegistration(student)) continue;
+    const grade = getTeamGrade(student.年級);
+    cancelledByGrade.set(grade, (cancelledByGrade.get(grade) || 0) + 1);
+  }
   
   const gradeOrder = ['學齡前', '一年級', '二年級', '三年級', '四年級', '五年級', '六年級', '國一', '國二', '國三'];
   
@@ -549,7 +559,8 @@ function createStatsSheet(allStudents, gradeSheets) {
   };
   
   for (const grade of gradeOrder) {
-    if (!gradeSheets[grade]) continue;
+    const cancelledCount = cancelledByGrade.get(grade) || 0;
+    if (!gradeSheets[grade] && cancelledCount === 0) continue;
     
     // 取得該年級的學生資料
     const gradeStudents = allStudents.filter(s => {
@@ -573,12 +584,13 @@ function createStatsSheet(allStudents, gradeSheets) {
       人數: totalCount,
       隊數: '',  // 留空
       每隊人數: '',  // 留空
-      尚未繳費: unpaidCount
+      尚未繳費: unpaidCount,
+      取消: cancelledCount
     });
   }
   
   // 建立標題列
-  const headers = ['區', '年級', '人數', '隊數', '每隊人數', '尚未繳費'];
+  const headers = ['區', '年級', '人數', '隊數', '每隊人數', '尚未繳費', '取消'];
   
   // 建立資料列
   const dataRows = stats.map(stat => [
@@ -587,7 +599,8 @@ function createStatsSheet(allStudents, gradeSheets) {
     stat.人數,
     stat.隊數,
     stat.每隊人數,
-    stat.尚未繳費
+    stat.尚未繳費,
+    stat.取消
   ]);
   
   // 新增總計列（使用公式）
@@ -598,7 +611,8 @@ function createStatsSheet(allStudents, gradeSheets) {
     { f: `SUM(C2:C${totalRowIndex - 1})` },  // 人數總計
     { f: `SUM(D2:D${totalRowIndex - 1})` },  // 隊數總計
     '',  // 每隊人數留空
-    { f: `SUM(F2:F${totalRowIndex - 1})` }   // 尚未繳費總計
+    { f: `SUM(F2:F${totalRowIndex - 1})` },  // 尚未繳費總計
+    dataRows.length ? { f: `SUM(G2:G${totalRowIndex - 1})` } : 0
   ];
   
   // 合併標題列、資料列和總計列
