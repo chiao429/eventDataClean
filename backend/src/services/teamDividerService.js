@@ -590,17 +590,18 @@ function createStatsSheet(allStudents, gradeSheets, registrations) {
   }
   
   // 建立標題列
-  const headers = ['區', '年級', '人數', '隊數', '每隊人數', '尚未繳費', '取消'];
+  const headers = ['區', '年級', '人數', '隊數', '每隊人數', '尚未繳費', '取消', '報名總人數'];
   
   // 建立資料列
-  const dataRows = stats.map(stat => [
+  const dataRows = stats.map((stat, index) => [
     stat.區,
     stat.年級,
     stat.人數,
     stat.隊數,
     stat.每隊人數,
     stat.尚未繳費,
-    stat.取消
+    stat.取消,
+    { t: 'n', v: stat.人數 + stat.取消, f: `C${index + 2}+G${index + 2}` }
   ]);
   
   // 新增總計列（使用公式）
@@ -612,7 +613,12 @@ function createStatsSheet(allStudents, gradeSheets, registrations) {
     { f: `SUM(D2:D${totalRowIndex - 1})` },  // 隊數總計
     '',  // 每隊人數留空
     { f: `SUM(F2:F${totalRowIndex - 1})` },  // 尚未繳費總計
-    dataRows.length ? { f: `SUM(G2:G${totalRowIndex - 1})` } : 0
+    dataRows.length ? { f: `SUM(G2:G${totalRowIndex - 1})` } : 0,
+    dataRows.length ? {
+      t: 'n',
+      v: stats.reduce((total, stat) => total + stat.人數 + stat.取消, 0),
+      f: `SUM(H2:H${totalRowIndex - 1})`
+    } : 0
   ];
   
   // 合併標題列、資料列和總計列
