@@ -209,7 +209,7 @@ const TeamDivider: React.FC = () => {
         {/* 處理提示 */}
         <div className="info-message">
           <span className="icon">ℹ️</span>
-          <span>學齡前（大班、中班、小班、未就學）將統一分組</span>
+          <span>學齡前（大班、中班、小班、幼幼班、未就學）將統一分組</span>
         </div>
 
         {/* 進度條 */}

@@ -1,5 +1,11 @@
 import XLSX from 'xlsx-js-style';
 
+const preschoolGrades = ['未就學', '幼幼班', '小班', '中班', '大班'];
+
+function preschoolGradeIndex(grade) {
+  return preschoolGrades.findIndex(name => String(grade).includes(name));
+}
+
 /**
  * 設定工作表樣式
  */
@@ -118,7 +124,7 @@ function processTeamData(rawData) {
     let grade = item['年級'] ? String(item['年級']).trim() : '未分類';
     
     // 將學齡前統一分組
-    if (grade.includes('大班') || grade.includes('中班') || grade.includes('小班') || grade.includes('未就學') || grade === '') {
+    if (preschoolGradeIndex(grade) !== -1 || grade === '') {
       grade = '學齡前';
     }
     
@@ -194,19 +200,12 @@ function processTeamData(rawData) {
     
     let students = gradeGroups[grade];
     
-    // 學齡前需要特殊排序：年級(未就學/小班/中班/大班) + 報名序號
+    // 學齡前依班別與報名序號排序
     if (grade === '學齡前') {
-      const gradeOrderMap = {
-        '未就學': 1,
-        '小班': 2,
-        '中班': 3,
-        '大班': 4
-      };
-      
       students = students.sort((a, b) => {
         // 先按年級排序
-        const gradeA = gradeOrderMap[a.年級] || 0;
-        const gradeB = gradeOrderMap[b.年級] || 0;
+        const gradeA = preschoolGradeIndex(a.年級);
+        const gradeB = preschoolGradeIndex(b.年級);
         if (gradeA !== gradeB) {
           return gradeA - gradeB;
         }
@@ -403,7 +402,7 @@ function createSummarySheet(allStudents, sortBy = 'registrationNumber') {
     
     // 根據年級決定要查找的分頁名稱
     let sheetName = student.年級;
-    if (sheetName.includes('大班') || sheetName.includes('中班') || sheetName.includes('小班') || sheetName.includes('未就學')) {
+    if (preschoolGradeIndex(sheetName) !== -1) {
       sheetName = '學齡前';
     }
     
@@ -555,7 +554,7 @@ function createStatsSheet(allStudents, gradeSheets) {
     // 取得該年級的學生資料
     const gradeStudents = allStudents.filter(s => {
       if (grade === '學齡前') {
-        return s.年級.includes('未就學') || s.年級.includes('小班') || s.年級.includes('中班') || s.年級.includes('大班');
+        return preschoolGradeIndex(s.年級) !== -1;
       }
       return s.年級 === grade;
     });
