@@ -181,94 +181,71 @@ const TeamList: React.FC = () => {
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];
       
-      // 嘗試從第 0 列到第 10 列，找到包含關鍵欄位的標題列
-      let data: any[] = [];
-      for (let skipRows = 0; skipRows <= 10; skipRows++) {
-        const testData = XLSX.utils.sheet_to_json(worksheet, { range: skipRows }) as any[];
-        if (!testData || testData.length === 0) continue;
-
-        const firstRow = testData[0];
-        const columns = Object.keys(firstRow);
-
-        // 關鍵欄位：隊名 / 姓名 / 性別 / 職務
-        const hasTeamCol = columns.some(col =>
-          col.includes('年級分布') ||
-          col.includes('年級分佈') ||
-          col.includes('小隊') ||
-          col.toLowerCase().includes('team') ||
-          col.includes('隊伍')
+      const rows = XLSX.utils.sheet_to_json<string[]>(worksheet, { header: 1, raw: false });
+      const teamColumns = ['年級分布', '年級分佈', '小隊', 'team', '隊伍'];
+      const nameColumns = ['姓名', 'name'];
+      const roleColumns = ['崗位', '職務'];
+      const normalizeHeader = (value: string) => value.trim().toLowerCase();
+      const headerIndex = rows.findIndex(row => {
+        const columns = row.map(normalizeHeader);
+        return teamColumns.some(column => columns.includes(column)) && (
+          columns.includes('小隊長') || columns.includes('副小隊長') ||
+          (nameColumns.some(column => columns.includes(column)) && roleColumns.some(column => columns.includes(column)))
         );
-        const hasNameCol = columns.some(col => col.includes('姓名') || col.toLowerCase().includes('name'));
-        const hasGenderCol = columns.some(col => col.includes('性別') || col.toLowerCase().includes('gender'));
-        const hasRoleCol = columns.some(col => col.includes('崗位') || col.includes('職務'));
-
-        if (hasTeamCol || hasNameCol || hasGenderCol || hasRoleCol) {
-          console.log(`小隊長資料：偵測到標題列於第 ${skipRows + 1} 列`, columns);
-          data = testData;
-          break;
-        }
-      }
-
-      // 若未偵測到明顯標題列，退回預設行為
-      if (!data || data.length === 0) {
-        console.warn('小隊長資料：未找到標準標題列，使用第一列作為標題');
-        data = XLSX.utils.sheet_to_json(worksheet) as any[];
-      }
-
-      // 解析資料並填入小隊長資訊
-      const newLeaders = { ...teamLeaders };
-
-      data.forEach((row: any) => {
-        // 年級分布欄位即為小隊名稱（例如 D007 或 D007小隊）
-        const rawTeam = row['年級分布'] || row['年級分佈'] || row['小隊'] || row['team'] || row['隊伍'];
-        let team = rawTeam;
-        if (team) {
-          const teamStr = String(team).trim();
-          // 如果是以「小隊」結尾，先去掉「小隊」兩個字再比對
-          const normalized = teamStr.replace(/小隊$/,'').trim();
-          if (newLeaders[teamStr]) {
-            team = teamStr;
-          } else if (newLeaders[normalized]) {
-            team = normalized;
-          } else {
-            team = teamStr; // 找不到就用原始字串，避免意外丟失
-          }
-        }
-        const name = row['姓名'] || row['name'] || '';
-        const gender = row['性別'] || row['gender'] || '';
-        const role = row['崗位'] || row['職務'] || '';
-
-        if (!team || !newLeaders[team]) {
-          return;
-        }
-
-        // 根據崗位判斷是小隊長或副小隊長
-        const roleText = String(role).trim();
-        if (roleText.includes('副小隊長')) {
-          newLeaders[team] = {
-            ...newLeaders[team],
-            viceLeader: name || newLeaders[team].viceLeader || '',
-            viceLeaderGender: gender || newLeaders[team].viceLeaderGender || ''
-          };
-        } else if (roleText.includes('小隊長')) {
-          newLeaders[team] = {
-            ...newLeaders[team],
-            leader: name || newLeaders[team].leader || '',
-            leaderGender: gender || newLeaders[team].leaderGender || ''
-          };
-        }
       });
+      if (headerIndex === -1) {
+        alert('找不到小隊長資料欄位，請確認 Excel 格式');
+        return;
+      }
 
+      const columns = rows[headerIndex].map(normalizeHeader);
+      const normalizeTeam = (team: string) => team.replace(/小隊$/, '').trim().toUpperCase();
+      const newLeaders = { ...teamLeaders };
+      let imported = false;
+      for (const row of rows.slice(headerIndex + 1)) {
+        const read = (...labels: string[]) =>
+          labels.map(label => row[columns.indexOf(label)]?.trim()).find(Boolean) || '';
+        const rawTeam = read(...teamColumns);
+        if (!rawTeam) continue;
+        const team = teamNames.includes(rawTeam)
+          ? rawTeam
+          : teamNames.find(name => normalizeTeam(name) === normalizeTeam(rawTeam));
+        if (!team) continue;
+
+        const role = read(...roleColumns);
+        const isViceLeader = role.includes('副小隊長');
+        const isLeader = !isViceLeader && role.includes('小隊長');
+        const name = read(...nameColumns);
+        const gender = read('性別', 'gender');
+        const leader = read('小隊長') || (isLeader ? name : '');
+        const leaderGender = read('小隊長性別') || (isLeader ? gender : '');
+        const viceLeader = read('副小隊長') || (isViceLeader ? name : '');
+        const viceLeaderGender = read('副小隊長性別') || (isViceLeader ? gender : '');
+        if (!leader && !leaderGender && !viceLeader && !viceLeaderGender) continue;
+
+        const current = newLeaders[team];
+        newLeaders[team] = {
+          leader: leader || current.leader,
+          leaderGender: leaderGender || current.leaderGender,
+          viceLeader: viceLeader || current.viceLeader,
+          viceLeaderGender: viceLeaderGender || current.viceLeaderGender
+        };
+        imported = true;
+      }
+
+      if (!imported) {
+        alert('沒有可匯入的小隊長資料，請確認 Excel 的小隊名稱與小隊名單一致');
+        return;
+      }
       setTeamLeaders(newLeaders);
       alert('小隊長資料已成功匯入！');
     } catch (error) {
       console.error('讀取小隊長資料失敗:', error);
       alert('讀取檔案失敗，請確認檔案格式正確');
-    }
-    
-    // 清空 input
-    if (leaderFileInputRef.current) {
-      leaderFileInputRef.current.value = '';
+    } finally {
+      if (leaderFileInputRef.current) {
+        leaderFileInputRef.current.value = '';
+      }
     }
   };
   
