@@ -388,6 +388,14 @@ const TeamList: React.FC = () => {
               {consentFile ? `授權名單：${consentFile.name}` : '（可選）上傳授權/同意書 Excel'}
             </span>
           </label>
+          <a
+            href="/範本_授權同意書.xlsx"
+            download="範本_授權同意書.xlsx"
+            className="btn btn-secondary"
+            style={{ display: 'inline-flex', marginTop: '10px', padding: '8px 14px', fontSize: '0.9rem', textDecoration: 'none' }}
+          >
+            下載授權/同意書 Excel 範本
+          </a>
         </div>
 
         {/* 檔案資訊 */}
