@@ -896,10 +896,11 @@ export async function processExcelFile(inputPath, filterOptions = {}, teamInfo =
             col.includes('照片') || col.includes('影片')
           ) || null;
 
-          // 聯絡方式/通知同意：欄名同時包含「聯絡」或「聯繫」，以及「通知」或「活動」
+          // 聯絡方式/通知同意：包含「後續活動通知」，或同時符合聯絡與通知類關鍵字
           contactConsentKey = columns.find(col =>
-            (col.includes('聯絡') || col.includes('聯繫')) &&
-            (col.includes('通知') || col.includes('活動'))
+            col.includes('後續活動通知') ||
+            ((col.includes('聯絡') || col.includes('聯繫')) &&
+              (col.includes('通知') || col.includes('活動')))
           ) || null;
 
           console.log('授權資料欄位偵測:', {
