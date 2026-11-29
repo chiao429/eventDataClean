@@ -31,6 +31,9 @@ const TeamList: React.FC = () => {
   const [showTeamInfo, setShowTeamInfo] = useState<boolean>(false);
   const [submittedTeamInfo, setSubmittedTeamInfo] = useState<{activityName: string, leaders: {[key: string]: {leader: string, leaderGender: string, viceLeader: string, viceLeaderGender: string}}} | null>(null);
   const [showSubmittedInfo, setShowSubmittedInfo] = useState<boolean>(false);
+  // 已提交後編輯活動名稱
+  const [isEditingActivityName, setIsEditingActivityName] = useState<boolean>(false);
+  const [editingActivityName, setEditingActivityName] = useState<string>('');
   const leaderFileInputRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -259,13 +262,43 @@ const TeamList: React.FC = () => {
       return;
     }
 
-    // 先儲存小隊資訊
-    const teamInfo = {
+    const ok = await submitTeamInfo({
       activityName,
       leaders: teamLeaders
-    };
+    });
+    if (ok) {
+      alert('小隊資訊已成功提交並更新檔案！');
+    }
+  };
+
+  /**
+   * 儲存已提交小隊資訊中修改後的活動名稱，並重新產生檔案
+   */
+  const handleSaveActivityName = async () => {
+    if (!submittedTeamInfo) return;
+    const newName = editingActivityName.trim();
+    if (!newName) {
+      alert('活動名稱不可為空白');
+      return;
+    }
+
+    setActivityName(newName);
+    setIsEditingActivityName(false);
+    const ok = await submitTeamInfo({
+      ...submittedTeamInfo,
+      activityName: newName
+    });
+    if (ok) {
+      alert('活動名稱已更新！');
+    }
+  };
+
+  /**
+   * 儲存小隊資訊並重新處理檔案，成功時回傳 true
+   */
+  const submitTeamInfo = async (teamInfo: NonNullable<typeof submittedTeamInfo>): Promise<boolean> => {
     setSubmittedTeamInfo(teamInfo);
-    
+
     // 重新上傳檔案以包含小隊資訊
     if (selectedFile) {
       try {
@@ -283,14 +316,14 @@ const TeamList: React.FC = () => {
         setStatus('success');
         setProcessedBlob(blob);
         setProgress(100);
-        
-        alert('小隊資訊已成功提交並更新檔案！');
       } catch (error) {
         setStatus('error');
         setErrorMessage(error instanceof Error ? error.message : '更新檔案失敗');
         console.error('更新檔案錯誤:', error);
+        return false;
       }
     }
+    return true;
   };
   
   /**
@@ -757,9 +790,89 @@ const TeamList: React.FC = () => {
                   }}>
                     <h3 style={{ marginBottom: '15px', color: '#22c55e' }}>✓ 已提交的小隊資訊</h3>
                     
-                    <div style={{ marginBottom: '15px' }}>
+                    <div style={{ marginBottom: '15px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       <strong>活動名稱：</strong>
-                      <span style={{ marginLeft: '10px' }}>{submittedTeamInfo.activityName || '(未填寫)'}</span>
+                      {isEditingActivityName ? (
+                        <>
+                          <input
+                            type="text"
+                            value={editingActivityName}
+                            onChange={(e) => setEditingActivityName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveActivityName();
+                              if (e.key === 'Escape') setIsEditingActivityName(false);
+                            }}
+                            autoFocus
+                            placeholder="請輸入活動名稱"
+                            style={{
+                              flex: 1,
+                              minWidth: '200px',
+                              padding: '6px 10px',
+                              fontSize: '0.95rem',
+                              border: '1px solid rgba(34, 197, 94, 0.5)',
+                              borderRadius: '6px',
+                              background: 'rgba(15, 23, 42, 0.5)',
+                              color: '#ffffff'
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleSaveActivityName}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              border: 'none',
+                              background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+                              color: '#ffffff',
+                              cursor: 'pointer',
+                              fontSize: '0.85rem',
+                              fontWeight: 600,
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            儲存
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingActivityName(false)}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(148, 163, 184, 0.6)',
+                              background: 'rgba(15, 23, 42, 0.8)',
+                              color: '#e5e7eb',
+                              cursor: 'pointer',
+                              fontSize: '0.85rem',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span>{submittedTeamInfo.activityName || '(未填寫)'}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingActivityName(submittedTeamInfo.activityName);
+                              setIsEditingActivityName(true);
+                            }}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(34, 197, 94, 0.6)',
+                              background: 'rgba(15, 23, 42, 0.8)',
+                              color: '#bbf7d0',
+                              cursor: 'pointer',
+                              fontSize: '0.8rem',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            ✏️ 編輯
+                          </button>
+                        </>
+                      )}
                     </div>
 
                     <div>
