@@ -77,6 +77,7 @@ gcloud iam service-accounts describe "$DEPLOYER_EMAIL" >/dev/null 2>&1 || \
 for ROLE in \
   roles/artifactregistry.writer \
   roles/cloudbuild.builds.editor \
+  roles/serviceusage.serviceUsageConsumer \
   roles/run.admin \
   roles/iam.serviceAccountUser; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
